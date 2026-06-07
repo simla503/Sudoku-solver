@@ -1,0 +1,3 @@
+C:/Users/Admin/Downloads/sudoku_project_v4/sudoku_project_v4/build/CMakeFiles/sudoku_server.dir
+C:/Users/Admin/Downloads/sudoku_project_v4/sudoku_project_v4/build/CMakeFiles/edit_cache.dir
+C:/Users/Admin/Downloads/sudoku_project_v4/sudoku_project_v4/build/CMakeFiles/rebuild_cache.dir

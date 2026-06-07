@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sudoku Solver — v3</title>
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --ink:#1a1a1a; --paper:#f4f1eb; --paper2:#ece8df; --paper3:#e0dbd0;
+  --rule:#c8c2b5; --rule2:#a8a199; --dim:#7a7468; --ghost:#b0a99e;
+  --bt-clr:#c0392b; --fc-clr:#1a6b9a; --mrv-clr:#2d6a4f;
+  --active:#e67e22; --back:#e74c3c; --done:#27ae60; --mrv-sel:#8e44ad;
+  --mono:'Courier Prime',monospace; --sans:'DM Sans',sans-serif;
+}
+body { background:var(--paper); color:var(--ink); font-family:var(--sans); min-height:100vh; }
+
+/* Top bar */
+.topbar { background:var(--ink); color:var(--paper); display:flex; align-items:center; justify-content:space-between; padding:0 2rem; height:52px; font-family:var(--mono); font-size:12px; letter-spacing:0.08em; border-bottom:3px solid var(--active); }
+.topbar-title { font-size:14px; font-weight:700; letter-spacing:0.15em; }
+.topbar-sub { color:var(--ghost); font-size:11px; }
+.topbar-tag { background:var(--active); color:var(--ink); padding:3px 10px; font-weight:700; font-size:10px; }
+
+/* Layout */
+.workspace { display:flex; max-width:1100px; margin:0 auto; padding:2rem 1.5rem; gap:2rem; flex-wrap:wrap; justify-content:center; }
+
+/* Grid side */
+.grid-side { display:flex; flex-direction:column; align-items:center; gap:1.25rem; }
+.algo-tabs { display:flex; border:1.5px solid var(--ink); overflow:hidden; font-family:var(--mono); }
+.tab { padding:8px 18px; font-size:12px; font-weight:700; letter-spacing:0.06em; cursor:pointer; border:none; background:var(--paper2); color:var(--dim); transition:background 0.12s; border-right:1.5px solid var(--ink); }
+.tab:last-child { border-right:none; }
+.tab:hover { background:var(--paper3); }
+.tab.active.bt  { background:var(--bt-clr);  color:#fff; }
+.tab.active.fc  { background:var(--fc-clr);  color:#fff; }
+.tab.active.mrv { background:var(--mrv-clr); color:#fff; }
+
+.grid-wrap { border:2.5px solid var(--ink); background:var(--ink); padding:2px; display:inline-block; }
+.grid { display:grid; grid-template-columns:repeat(9,46px); grid-template-rows:repeat(9,46px); gap:1px; background:var(--rule2); }
+.cell { width:46px; height:46px; display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-size:18px; font-weight:700; background:var(--paper); color:var(--ink); transition:background 0.07s,color 0.07s; user-select:none; }
+.cell.thick-r { border-right:2px solid var(--ink) !important; }
+.cell.thick-b { border-bottom:2px solid var(--ink) !important; }
+.cell.given    { background:var(--paper2); }
+.cell.active   { background:#fdebd0; color:var(--active); }
+.cell.backtrack{ background:#fce4e1; color:var(--back); }
+.cell.done     { background:#d5f0df; color:var(--done); }
+.cell.mrv-sel  { background:#ede3f5; color:var(--mrv-sel); }
+
+.legend { display:flex; gap:14px; flex-wrap:wrap; font-size:11px; color:var(--dim); font-family:var(--mono); }
+.legend-item { display:flex; align-items:center; gap:5px; }
+.lbox { width:12px; height:12px; border:1.5px solid var(--rule2); flex-shrink:0; }
+.lbox.given    { background:var(--paper2); }
+.lbox.active   { background:#fdebd0; border-color:var(--active); }
+.lbox.backtrack{ background:#fce4e1; border-color:var(--back); }
+.lbox.done     { background:#d5f0df; border-color:var(--done); }
+.lbox.mrv-sel  { background:#ede3f5; border-color:var(--mrv-sel); }
+
+/* Control side */
+.ctrl-side { flex:1; min-width:280px; max-width:380px; display:flex; flex-direction:column; gap:1.25rem; }
+.panel { border:1.5px solid var(--ink); background:var(--paper); }
+.panel-head { background:var(--ink); color:var(--paper); font-family:var(--mono); font-size:10px; font-weight:700; letter-spacing:0.14em; padding:6px 12px; display:flex; align-items:center; justify-content:space-between; }
+.panel-body { padding:14px; }
+
+/* Stats */
+.stats-row { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+.stat { background:var(--paper2); border:1px solid var(--rule); padding:10px 8px; text-align:center; }
+.stat-val { font-family:var(--mono); font-size:18px; font-weight:700; color:var(--ink); display:block; line-height:1.2; }
+.stat-lbl { font-size:10px; color:var(--dim); margin-top:3px; font-family:var(--mono); }
+
+/* Controls */
+.ctrl-row { display:flex; gap:8px; margin-bottom:8px; }
+.ctrl-row:last-child { margin-bottom:0; }
+select { flex:1; font-family:var(--mono); font-size:12px; padding:8px 10px; background:var(--paper2); border:1.5px solid var(--rule2); color:var(--ink); cursor:pointer; outline:none; appearance:none; }
+select:focus { border-color:var(--ink); }
+.btn { font-family:var(--mono); font-size:12px; font-weight:700; letter-spacing:0.06em; padding:9px 14px; border:1.5px solid var(--ink); background:transparent; color:var(--ink); cursor:pointer; transition:background 0.12s,color 0.12s; white-space:nowrap; }
+.btn:hover { background:var(--ink); color:var(--paper); }
+.btn:disabled { opacity:0.3; cursor:not-allowed; }
+.btn:disabled:hover { background:transparent; color:var(--ink); }
+.btn.primary { background:var(--ink); color:var(--paper); }
+.btn.primary:hover { opacity:0.8; }
+.btn.primary:disabled:hover { opacity:0.3; background:var(--ink); }
+.btn.pausing { background:#d35400; color:#fff; border-color:#d35400; }
+.btn.pausing:hover { background:#b94700; color:#fff; }
+.speed-row { display:flex; align-items:center; gap:10px; font-family:var(--mono); font-size:11px; color:var(--dim); }
+input[type=range] { flex:1; accent-color:var(--ink); cursor:pointer; height:3px; }
+
+.terminal { background:var(--ink); color:#a8ff78; font-family:var(--mono); font-size:12px; padding:10px 12px; min-height:40px; line-height:1.6; border-top:1.5px solid var(--rule2); }
+.terminal::before { content:'> '; color:var(--ghost); }
+.terminal.err { color:#ff8080; }
+.terminal.ok  { color:#a8ff78; }
+.terminal.run { color:#ffd080; }
+.terminal.paused-st { color:#f39c12; }
+
+/* Algo panel */
+.algo-block { padding:14px; }
+.algo-name { font-family:var(--mono); font-size:13px; font-weight:700; margin-bottom:8px; padding-bottom:6px; border-bottom:1px solid var(--rule); }
+.algo-name.bt  { color:var(--bt-clr); }
+.algo-name.fc  { color:var(--fc-clr); }
+.algo-name.mrv { color:var(--mrv-clr); }
+.algo-desc { font-size:12px; color:var(--dim); line-height:1.75; }
+.algo-desc strong { color:var(--ink); font-weight:600; }
+.pseudo { font-family:var(--mono); font-size:11px; background:var(--ink); color:#ccc; padding:12px; line-height:1.8; white-space:pre; overflow-x:auto; border-top:1.5px solid var(--rule2); }
+
+/* ── Compare / Benchmark panels ── */
+.big-panel-wrap { max-width:1100px; margin:0 auto 2rem; padding:0 1.5rem; }
+
+.compare-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; padding:14px; }
+.cs-col { border:1.5px solid var(--rule); }
+.cs-head { padding:6px 10px; font-family:var(--mono); font-size:10px; font-weight:700; color:#fff; text-align:center; }
+.cs-head.bt  { background:var(--bt-clr); }
+.cs-head.fc  { background:var(--fc-clr); }
+.cs-head.mrv { background:var(--mrv-clr); }
+.cs-body { padding:8px; }
+.cs-row { display:flex; justify-content:space-between; font-size:11px; font-family:var(--mono); margin-bottom:4px; }
+.cs-row .k { color:var(--dim); }
+.cs-row .v { color:var(--ink); font-weight:700; }
+
+/* Charts */
+.charts-grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:1rem; padding:14px; }
+.chart-card { background:var(--paper2); border:1.5px solid var(--rule); padding:14px; }
+.chart-title { font-family:var(--mono); font-size:10px; font-weight:700; letter-spacing:0.08em; color:var(--dim); margin-bottom:12px; }
+.bar-group { display:flex; flex-direction:column; gap:6px; }
+.bar-row { display:flex; align-items:center; gap:8px; }
+.bar-label { font-family:var(--mono); font-size:10px; width:32px; color:var(--dim); flex-shrink:0; }
+.bar-track { flex:1; background:var(--paper3); height:18px; overflow:hidden; }
+.bar-fill { height:100%; transition:width 0.7s cubic-bezier(.25,.8,.25,1); display:flex; align-items:center; justify-content:flex-end; padding-right:4px; }
+.bar-fill .bv { font-family:var(--mono); font-size:9px; color:rgba(255,255,255,0.9); white-space:nowrap; }
+.bar-fill.bt  { background:var(--bt-clr); }
+.bar-fill.fc  { background:var(--fc-clr); }
+.bar-fill.mrv { background:var(--mrv-clr); }
+
+/* Benchmark progress */
+.bench-progress { padding:10px 14px; font-family:var(--mono); font-size:11px; color:var(--dim); display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+.prog-item { display:flex; align-items:center; gap:5px; }
+.prog-dot { width:8px; height:8px; border-radius:50%; }
+
+/* Metric tabs */
+.tab-selector { display:flex; border:1.5px solid var(--ink); overflow:hidden; font-family:var(--mono); margin:0 14px 14px; }
+.stab { padding:6px 16px; font-size:11px; font-weight:700; cursor:pointer; border:none; background:var(--paper2); color:var(--dim); border-right:1.5px solid var(--ink); }
+.stab:last-child { border-right:none; }
+.stab.active { background:var(--ink); color:var(--paper); }
+
+/* Compare table */
+.cmp-table { width:100%; border-collapse:collapse; font-family:var(--mono); font-size:11px; }
+.cmp-table th { background:var(--ink); color:var(--paper); padding:7px 8px; text-align:left; letter-spacing:0.06em; font-weight:700; font-size:10px; }
+.cmp-table td { padding:7px 8px; border-bottom:1px solid var(--rule); color:var(--dim); }
+.cmp-table tr:last-child td { border-bottom:none; }
+.algo-tag { font-weight:700; font-size:10px; padding:2px 7px; }
+.tag-bt  { background:var(--bt-clr);  color:#fff; }
+.tag-fc  { background:var(--fc-clr);  color:#fff; }
+.tag-mrv { background:var(--mrv-clr); color:#fff; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div>
+    <div class="topbar-title">SUDOKU SOLVER</div>
+    <div class="topbar-sub">Algorithm Analysis Tool — v3 (Pause · Compare · Benchmark · Charts)</div>
+  </div>
+  <div class="topbar-tag">C++ BACKEND</div>
+</div>
+
+<div class="workspace">
+  <!-- Left: Grid -->
+  <div class="grid-side">
+    <div class="algo-tabs">
+      <button class="tab bt active" id="tab-bt"  onclick="setAlgo('bt')">BACKTRACKING</button>
+      <button class="tab fc"        id="tab-fc"  onclick="setAlgo('fc')">FORWARD CHECKING</button>
+      <button class="tab mrv"       id="tab-mrv" onclick="setAlgo('mrv')">MRV</button>
+    </div>
+    <div class="grid-wrap"><div class="grid" id="grid"></div></div>
+    <div class="legend">
+      <div class="legend-item"><div class="lbox given"></div>Ô cho sẵn</div>
+      <div class="legend-item"><div class="lbox active"></div>Đang điền</div>
+      <div class="legend-item"><div class="lbox backtrack"></div>Backtrack</div>
+      <div class="legend-item"><div class="lbox mrv-sel"></div>MRV chọn</div>
+      <div class="legend-item"><div class="lbox done"></div>Hoàn thành</div>
+    </div>
+  </div>
+
+  <!-- Right: Controls -->
+  <div class="ctrl-side">
+    <!-- Stats -->
+    <div class="panel">
+      <div class="panel-head">
+        <span>THỐNG KÊ REALTIME</span>
+        <span id="algo-badge" style="font-size:10px;background:#c0392b;color:#fff;padding:2px 8px;">BT</span>
+      </div>
+      <div class="panel-body">
+        <div class="stats-row">
+          <div class="stat"><span class="stat-val" id="sSteps">0</span><span class="stat-lbl">BƯỚC</span></div>
+          <div class="stat"><span class="stat-val" id="sBack">0</span><span class="stat-lbl">BACKTRACK</span></div>
+          <div class="stat"><span class="stat-val" id="sTime">—</span><span class="stat-lbl">THỜI GIAN</span></div>
+        </div>
+      </div>
+      <div class="terminal" id="status">Nhấn LẤY ĐỀ để bắt đầu.</div>
+    </div>
+
+    <!-- Controls -->
+    <div class="panel">
+      <div class="panel-head">ĐIỀU KHIỂN</div>
+      <div class="panel-body">
+        <div class="ctrl-row">
+          <select id="diff">
+            <option value="easy">EASY</option>
+            <option value="medium" selected>MEDIUM</option>
+            <option value="hard">HARD</option>
+            <option value="random">RANDOM</option>
+          </select>
+          <button class="btn" id="btnNew">LẤY ĐỀ MỚI</button>
+        </div>
+        <div class="speed-row" style="margin-bottom:10px">
+          <span>SPEED</span>
+          <input type="range" id="speed" min="1" max="5" value="3">
+          <span id="speedLbl" style="min-width:72px;text-align:right">MEDIUM</span>
+        </div>
+        <div class="ctrl-row">
+          <button class="btn primary" id="btnSolve" disabled style="flex:2">▶ GIẢI</button>
+          <button class="btn" id="btnPause" disabled style="flex:1;display:none">⏸</button>
+          <button class="btn" id="btnReset" disabled>↺</button>
+        </div>
+        <div class="ctrl-row" style="margin-top:4px">
+          <button class="btn" id="btnCompare"   disabled style="flex:1">≡ SO SÁNH NHANH</button>
+          <button class="btn" id="btnBenchmark" disabled style="flex:1">📊 BENCHMARK</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Algo description -->
+    <div class="panel">
+      <div class="panel-head">THUẬT TOÁN</div>
+      <div class="algo-block" id="algoDesc"></div>
+      <div class="pseudo" id="algoPseudo"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Compare Panel ── -->
+<div class="big-panel-wrap" id="comparePanel" style="display:none">
+  <div class="panel">
+    <div class="panel-head">
+      <span>SO SÁNH 3 THUẬT TOÁN — CÙNG ĐỀ</span>
+      <span style="font-size:10px;color:var(--ghost)" id="compareNote">—</span>
+    </div>
+    <div class="compare-stats" id="compareStats"></div>
+    <div style="padding:0 14px 14px">
+      <div style="font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:0.08em;color:var(--dim);margin-bottom:10px">BIỂU ĐỒ SO SÁNH NHANH</div>
+      <div id="quickCharts" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px"></div>
+    </div>
+    <table class="cmp-table">
+      <thead><tr><th>THUẬT TOÁN</th><th>Ý TƯỞNG CHÍNH</th><th>ƯU ĐIỂM</th><th>NHƯỢC ĐIỂM</th></tr></thead>
+      <tbody>
+        <tr><td><span class="algo-tag tag-bt">BT</span></td><td>Thử tuần tự, quay lui khi sai</td><td>Đơn giản, dễ cài</td><td>Chậm, nhiều backtrack</td></tr>
+        <tr><td><span class="algo-tag tag-fc">FC</span></td><td>Kiểm tra ô liên quan trước khi đi sâu</td><td>Ít backtrack hơn BT</td><td>Vẫn chọn ô theo thứ tự</td></tr>
+        <tr><td><span class="algo-tag tag-mrv">MRV</span></td><td>Chọn ô có ít lựa chọn nhất</td><td>Nhanh nhất, ít backtrack</td><td>Tốn chi phí tìm MRV</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ── Benchmark Panel ── -->
+<div class="big-panel-wrap" id="benchPanel" style="display:none">
+  <div class="panel">
+    <div class="panel-head">
+      <span>BENCHMARK — ĐỐI CHIẾU 3 THUẬT TOÁN × 3 ĐỘ KHÓ</span>
+      <span style="font-size:10px;color:var(--ghost)" id="benchNote">Đang thu thập dữ liệu...</span>
+    </div>
+    <div class="bench-progress" id="benchProgress"></div>
+    <div class="tab-selector" id="benchTabs" style="display:none;margin-top:8px">
+      <button class="stab active" onclick="showBenchChart('steps')">SỐ BƯỚC</button>
+      <button class="stab" onclick="showBenchChart('backtracks')">BACKTRACK</button>
+      <button class="stab" onclick="showBenchChart('time')">THỜI GIAN (µs)</button>
+    </div>
+    <div class="charts-grid" id="benchCharts" style="display:none"></div>
+    <div id="benchTable" style="padding:0 14px 14px;display:none">
+      <div style="font-family:var(--mono);font-size:10px;font-weight:700;color:var(--dim);margin-bottom:8px">BẢNG CHI TIẾT (Bước / Backtrack / Thời gian)</div>
+      <table class="cmp-table">
+        <thead><tr><th>ĐỘ KHÓ</th><th>BT</th><th>FC</th><th>MRV</th></tr></thead>
+        <tbody id="benchTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const SERVER='http://localhost:8080';
+const SPEEDS=[350,100,30,8,1];
+const SPEED_NAMES=['SLOWEST','SLOW','MEDIUM','FAST','FASTEST'];
+const DIFFS=['easy','medium','hard'];
+const ALGOS=['bt','fc','mrv'];
+
+const ALGO_INFO={
+  bt:{name:'Backtracking Thuần Túy',cls:'bt',badge:'BT',bgColor:'#c0392b',
+    desc:`<strong>Backtracking thuần túy</strong> là phương pháp thử-và-sai cơ bản nhất.
+Thuật toán duyệt các ô theo thứ tự từ trái sang phải, trên xuống dưới.
+Với mỗi ô trống, thử lần lượt các số từ 1–9. Nếu hợp lệ thì điền và đệ quy tiếp.
+Nếu không có số nào hợp lệ, <strong>quay lui</strong> về ô trước.`,
+    pseudo:`\x1b[33msolve\x1b[0m(board):
+  row, col = \x1b[36mô trống đầu tiên\x1b[0m (trái→phải, trên→dưới)
+  \x1b[36mif\x1b[0m không còn ô trống: \x1b[36mreturn\x1b[0m true
+
+  \x1b[36mfor\x1b[0m num = 1 \x1b[36mto\x1b[0m 9:
+    \x1b[36mif\x1b[0m isValid(row, col, num):
+      board[row][col] = num
+      \x1b[36mif\x1b[0m \x1b[33msolve\x1b[0m(board): \x1b[36mreturn\x1b[0m true
+      board[row][col] = 0  \x1b[90m// backtrack\x1b[0m
+
+  \x1b[36mreturn\x1b[0m false`},
+  fc:{name:'Backtracking + Forward Checking',cls:'fc',badge:'FC',bgColor:'#1a6b9a',
+    desc:`<strong>Forward Checking</strong> bổ sung bước kiểm tra sớm:
+sau khi điền số vào ô, ngay lập tức kiểm tra các ô liên quan (cùng hàng, cột, vùng 3×3).
+Nếu phát hiện ô nào không còn <strong>giá trị hợp lệ</strong>, lập tức quay lui mà không cần đi sâu.
+Giúp cắt giảm đáng kể số nhánh tìm kiếm.`,
+    pseudo:`\x1b[33msolve\x1b[0m(board):
+  row, col = ô trống đầu tiên
+  \x1b[36mif\x1b[0m không còn ô trống: \x1b[36mreturn\x1b[0m true
+
+  \x1b[36mfor\x1b[0m num = 1 \x1b[36mto\x1b[0m 9:
+    \x1b[36mif\x1b[0m isValid(row, col, num):
+      board[row][col] = num
+      \x1b[90m// Forward Checking: ô liên quan còn lựa chọn?\x1b[0m
+      \x1b[36mif\x1b[0m ok \x1b[36mand\x1b[0m \x1b[33msolve\x1b[0m(board): \x1b[36mreturn\x1b[0m true
+      board[row][col] = 0
+
+  \x1b[36mreturn\x1b[0m false`},
+  mrv:{name:'Backtracking + MRV',cls:'mrv',badge:'MRV',bgColor:'#2d6a4f',
+    desc:`<strong>MRV (Minimum Remaining Values)</strong> là heuristic trong bài toán CSP.
+Thay vì điền ô theo thứ tự, MRV luôn chọn <strong>ô có ít lựa chọn hợp lệ nhất</strong>.
+Ô càng ít lựa chọn càng dễ gây xung đột — xử lý sớm giúp phát hiện nhánh chết nhanh hơn.
+Hiệu quả nhất trong 3 phương pháp, đặc biệt với đề khó.`,
+    pseudo:`\x1b[33msolve\x1b[0m(board):
+  \x1b[90m// MRV: tìm ô có ít lựa chọn nhất\x1b[0m
+  best=null; minOpts=10
+  \x1b[36mfor\x1b[0m mỗi ô trống (r, c):
+    opts = đếm số hợp lệ(r, c)
+    \x1b[36mif\x1b[0m opts < minOpts: minOpts=opts; \x1b[92mbest=(r,c)\x1b[0m
+
+  \x1b[36mif\x1b[0m best==null: \x1b[36mreturn\x1b[0m true
+  row, col = best
+  \x1b[36mfor\x1b[0m num = 1 \x1b[36mto\x1b[0m 9:
+    \x1b[36mif\x1b[0m isValid(row, col, num):
+      board[row][col] = num
+      \x1b[36mif\x1b[0m \x1b[33msolve\x1b[0m(board): \x1b[36mreturn\x1b[0m true
+      board[row][col] = 0
+
+  \x1b[36mreturn\x1b[0m false`}
+};
+
+// ─── STATE ────────────────────────────────────
+let board=null, given=null;
+let currentAlgo='bt';
+let solving=false, paused=false, animTimer=null;
+let pendingSteps=[], pendingFinal=null, pendingDelay=0, stepIndex=0, animBoard=null;
+let stats={steps:0,back:0,time:'—'};
+let benchData={};
+
+// ─── DOM ──────────────────────────────────────
+const $=id=>document.getElementById(id);
+
+function setStatus(msg,cls=''){
+  const el=$('status');
+  el.textContent=msg;
+  el.className='terminal'+(cls?' '+cls:'');
+}
+function updateStats(){
+  $('sSteps').textContent=stats.steps.toLocaleString();
+  $('sBack').textContent=stats.back.toLocaleString();
+  $('sTime').textContent=stats.time;
+}
+function emptyBoard(){return Array.from({length:9},()=>new Array(9).fill(0));}
+function copyBoard(b){return b.map(r=>[...r]);}
+
+// ─── RENDER GRID ──────────────────────────────
+function renderGrid(b,highlights={}){
+  const g=$('grid'); g.innerHTML='';
+  for(let r=0;r<9;r++){
+    for(let c=0;c<9;c++){
+      const d=document.createElement('div');
+      d.className='cell';
+      if(c===2||c===5) d.classList.add('thick-r');
+      if(r===2||r===5) d.classList.add('thick-b');
+      const v=b?b[r][c]:0;
+      if(v) d.textContent=v;
+      if(given&&given[r][c]) d.classList.add('given');
+      const key=r*9+c;
+      if(highlights[key]) d.classList.add(highlights[key]);
+      g.appendChild(d);
+    }
+  }
+}
+
+// ─── ALGO SWITCHER ────────────────────────────
+function setAlgo(algo){
+  currentAlgo=algo;
+  ['bt','fc','mrv'].forEach(a=>{
+    $('tab-'+a).classList.toggle('active',a===algo);
+    $('tab-'+a).classList.toggle(a,a===algo);
+  });
+  const info=ALGO_INFO[algo];
+  $('algo-badge').textContent=info.badge;
+  $('algo-badge').style.background=info.bgColor;
+  $('algoDesc').innerHTML=`<div class="algo-name ${info.cls}">${info.badge} — ${info.name}</div><p class="algo-desc">${info.desc}</p>`;
+  const map={'33':'#ffd080','36':'#80c8ff','90':'#666','92':'#a8ff78'};
+  const html=info.pseudo
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/\x1b\[(\d+)m(.*?)\x1b\[0m/g,(_,code,content)=>`<span style="color:${map[code]||'#ccc'}">${content}</span>`);
+  $('algoPseudo').innerHTML=html;
+}
+
+// ─── FORMAT TIME (µs → display) ───────────────
+function fmtTime(us){
+  if(us==null) return '—';
+  if(us<1000) return us+'µs';
+  if(us<1000000) return (us/1000).toFixed(2)+'ms';
+  return (us/1000000).toFixed(3)+'s';
+}
+
+// ─── ANIMATION ────────────────────────────────
+function animate(steps,finalBoard,delay){
+  pendingSteps=steps; pendingFinal=finalBoard; pendingDelay=delay;
+  stepIndex=0; animBoard=copyBoard(given);
+  stats={steps:0,back:0,time:'—'};
+  paused=false;
+  $('btnPause').style.display='';
+  $('btnPause').textContent='⏸ DỪNG';
+  $('btnPause').classList.remove('pausing');
+  tick();
+}
+function tick(){
+  if(paused) return;
+  if(stepIndex>=pendingSteps.length){
+    renderGrid(pendingFinal,{});
+    $('grid').querySelectorAll('.cell').forEach((el,idx)=>{
+      const r=Math.floor(idx/9),c=idx%9;
+      if(!given[r][c]&&pendingFinal[r][c]) el.classList.add('done');
+    });
+    setStatus('Đã giải xong! Nhấn SO SÁNH hoặc BENCHMARK để phân tích.','ok');
+    solving=false;
+    $('btnSolve').disabled=false;
+    $('btnNew').disabled=false;
+    $('btnCompare').disabled=false;
+    $('btnBenchmark').disabled=false;
+    $('btnPause').style.display='none';
+    return;
+  }
+  const s=pendingSteps[stepIndex++];
+  if(s.type==='place') animBoard[s.r][s.c]=s.v;
+  if(s.type==='backtrack') animBoard[s.r][s.c]=0;
+  stats.steps++;
+  if(s.type==='backtrack') stats.back++;
+  updateStats();
+  const hl={};
+  if(s.type==='place')      hl[s.r*9+s.c]='active';
+  else if(s.type==='backtrack') hl[s.r*9+s.c]='backtrack';
+  else if(s.type==='mrv_select') hl[s.r*9+s.c]='mrv-sel';
+  renderGrid(animBoard,hl);
+  animTimer=setTimeout(tick,pendingDelay);
+}
+function togglePause(){
+  if(!solving) return;
+  paused=!paused;
+  if(paused){
+    clearTimeout(animTimer);
+    $('btnPause').textContent='▶ TIẾP';
+    $('btnPause').classList.add('pausing');
+    setStatus(`⏸ Tạm dừng tại bước ${stepIndex}/${pendingSteps.length}. Nhấn TIẾP để tiếp tục.`,'paused-st');
+  } else {
+    $('btnPause').textContent='⏸ DỪNG';
+    $('btnPause').classList.remove('pausing');
+    setStatus(`Đang animation... (${stepIndex}/${pendingSteps.length} bước)`,'run');
+    tick();
+  }
+}
+
+// ─── API ──────────────────────────────────────
+async function fetchBoard(diff){
+  try{
+    const res=await fetch(`${SERVER}/api/board?difficulty=${diff}`,{signal:AbortSignal.timeout(3000)});
+    if(res.ok) return await res.json();
+  } catch{}
+  const res=await fetch(`https://sugoku.onrender.com/board?difficulty=${diff}`);
+  return await res.json();
+}
+async function solveOnServer(boardData,algo){
+  const res=await fetch(`${SERVER}/solve`,{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({board:boardData,algorithm:algo})
+  });
+  if(!res.ok) throw new Error('Server error');
+  return await res.json();
+}
+
+// ─── BAR CHART HELPER ─────────────────────────
+function makeBarChart(title,vals){
+  const maxVal=Math.max(...vals.map(v=>v.val),1);
+  const bars=vals.map(v=>{
+    const pct=Math.max(2,(v.val/maxVal)*100);
+    return `<div class="bar-row">
+      <div class="bar-label">${ALGO_INFO[v.algo].badge}</div>
+      <div class="bar-track">
+        <div class="bar-fill ${v.algo}" style="width:${pct}%">
+          <span class="bv">${v.label}</span>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="chart-card"><div class="chart-title">${title}</div><div class="bar-group">${bars}</div></div>`;
+}
+
+// ─── COMPARE ──────────────────────────────────
+async function runCompare(){
+  if(!given) return;
+  $('compareNote').textContent='Đang chạy cả 3 thuật toán...';
+  $('comparePanel').style.display='block';
+  $('comparePanel').scrollIntoView({behavior:'smooth'});
+
+  const results={};
+  for(const a of ALGOS){
+    try{
+      const r=await solveOnServer(given,a);
+      results[a]=r.stats;
+    } catch{ results[a]=null; }
+  }
+
+  // Stat cards
+  $('compareStats').innerHTML=ALGOS.map(a=>{
+    const d=results[a];
+    return `<div class="cs-col">
+      <div class="cs-head ${a}">${ALGO_INFO[a].badge} — ${ALGO_INFO[a].name}</div>
+      <div class="cs-body">
+        <div class="cs-row"><span class="k">Bước:</span><span class="v">${d?d.steps.toLocaleString():'?'}</span></div>
+        <div class="cs-row"><span class="k">Backtrack:</span><span class="v">${d?d.backtracks.toLocaleString():'?'}</span></div>
+        <div class="cs-row"><span class="k">Thời gian:</span><span class="v">${d?fmtTime(d.time_us):'?'}</span></div>
+      </div>
+    </div>`;
+  }).join('');
+
+  // Quick charts
+  const metrics=[
+    {key:'steps',label:'SỐ BƯỚC',fmt:v=>v.toLocaleString()},
+    {key:'backtracks',label:'BACKTRACK',fmt:v=>v.toLocaleString()},
+    {key:'time_us',label:'THỜI GIAN',fmt:v=>fmtTime(v)}
+  ];
+  $('quickCharts').innerHTML=metrics.map(m=>{
+    const vals=ALGOS.map(a=>({algo:a,val:results[a]?results[a][m.key]||0:0,label:results[a]?m.fmt(results[a][m.key]||0):'?'}));
+    return makeBarChart(m.label,vals);
+  }).join('');
+
+  $('compareNote').textContent='Độ khó: '+$('diff').value.toUpperCase()+' — cùng 1 đề';
+}
+
+// ─── BENCHMARK ────────────────────────────────
+async function runBenchmark(){
+  benchData={};
+  $('benchPanel').style.display='block';
+  $('benchTabs').style.display='none';
+  $('benchCharts').style.display='none';
+  $('benchTable').style.display='none';
+  $('benchPanel').scrollIntoView({behavior:'smooth'});
+
+  const allTasks=[];
+  for(const d of DIFFS) for(const a of ALGOS) allTasks.push({d,a});
+  const statusMap={};
+  allTasks.forEach(t=>statusMap[t.d+'_'+t.a]='pending');
+
+  function renderProgress(){
+    $('benchProgress').innerHTML=allTasks.map(t=>{
+      const key=t.d+'_'+t.a;
+      const st=statusMap[key];
+      const col=st==='done'?'var(--done)':st==='running'?'var(--active)':'var(--rule2)';
+      return `<div class="prog-item"><div class="prog-dot" style="background:${col}"></div><span>${t.d.toUpperCase()}-${ALGO_INFO[t.a].badge}</span></div>`;
+    }).join('');
+    const done=Object.values(statusMap).filter(s=>s==='done').length;
+    $('benchNote').textContent=`${done}/${allTasks.length} hoàn thành`;
+  }
+  renderProgress();
+
+  for(const diff of DIFFS){
+    benchData[diff]={};
+    let puzzleBoard=given;
+    try{
+      const data=await fetchBoard(diff);
+      puzzleBoard=data.board;
+    } catch{}
+    for(const algo of ALGOS){
+      const key=diff+'_'+algo;
+      statusMap[key]='running'; renderProgress();
+      try{
+        const result=await solveOnServer(puzzleBoard,algo);
+        benchData[diff][algo]=result.stats;
+      } catch{ benchData[diff][algo]=null; }
+      statusMap[key]='done'; renderProgress();
+    }
+  }
+
+  $('benchNote').textContent='Hoàn thành! Xem biểu đồ bên dưới ↓';
+  $('benchTabs').style.display='flex';
+  $('benchCharts').style.display='grid';
+  $('benchTable').style.display='block';
+  showBenchChart('steps');
+  renderBenchTable();
+}
+
+function showBenchChart(metric){
+  document.querySelectorAll('.stab').forEach((el,i)=>{
+    el.classList.toggle('active',['steps','backtracks','time'][i]===metric);
+  });
+  const metricKey=metric==='time'?'time_us':metric;
+  const fmtFn=metric==='time'?fmtTime:v=>v.toLocaleString();
+  const label=metric==='steps'?'SỐ BƯỚC':metric==='backtracks'?'BACKTRACK':'THỜI GIAN (µs)';
+
+  $('benchCharts').innerHTML=DIFFS.map(diff=>{
+    const vals=ALGOS.map(a=>{
+      const d=benchData[diff]?.[a];
+      const v=d?d[metricKey]||0:0;
+      return {algo:a,val:v,label:d?fmtFn(v):'?'};
+    });
+    return makeBarChart(diff.toUpperCase()+' — '+label,vals);
+  }).join('');
+}
+
+function renderBenchTable(){
+  $('benchTableBody').innerHTML=DIFFS.map(diff=>{
+    const cells=ALGOS.map(a=>{
+      const d=benchData[diff]?.[a];
+      if(!d) return '<td style="color:var(--ghost)">—</td>';
+      return `<td style="font-family:var(--mono);font-size:11px;color:var(--ink)">${d.steps.toLocaleString()} / ${d.backtracks.toLocaleString()} / ${fmtTime(d.time_us)}</td>`;
+    }).join('');
+    return `<tr><td style="font-family:var(--mono);font-size:11px;font-weight:700;color:var(--dim)">${diff.toUpperCase()}</td>${cells}</tr>`;
+  }).join('');
+}
+
+// ─── EVENTS ───────────────────────────────────
+$('speed').oninput=function(){$('speedLbl').textContent=SPEED_NAMES[this.value-1];};
+
+$('btnNew').onclick=async()=>{
+  if(animTimer){clearTimeout(animTimer);animTimer=null;}
+  solving=false; paused=false;
+  $('btnPause').style.display='none';
+  ['btnNew','btnSolve','btnCompare','btnBenchmark'].forEach(id=>$(id).disabled=true);
+  $('comparePanel').style.display='none';
+  $('benchPanel').style.display='none';
+  stats={steps:0,back:0,time:'—'}; updateStats();
+  renderGrid(emptyBoard());
+  setStatus('Đang tải đề từ sugoku.onrender.com... (lần đầu ~50s)','run');
+  try{
+    const data=await fetchBoard($('diff').value);
+    board=data.board; given=copyBoard(board);
+    renderGrid(board);
+    setStatus('Đề đã tải. Chọn thuật toán và nhấn ▶ GIẢI.');
+    $('btnSolve').disabled=false;
+    $('btnReset').disabled=false;
+  } catch(e){
+    setStatus('Lỗi kết nối. Kiểm tra mạng / server.','err');
+  }
+  $('btnNew').disabled=false;
+};
+
+$('btnSolve').onclick=async()=>{
+  if(!board||solving) return;
+  if(animTimer){clearTimeout(animTimer);animTimer=null;}
+  solving=true; paused=false;
+  $('btnSolve').disabled=true;
+  $('btnNew').disabled=true;
+  $('btnCompare').disabled=true;
+  $('btnBenchmark').disabled=true;
+  $('btnPause').style.display='';
+  $('btnPause').disabled=false;
+  $('btnPause').textContent='⏸ DỪNG';
+  $('btnPause').classList.remove('pausing');
+  const delay=SPEEDS[$('speed').value-1];
+  setStatus(`Đang gửi đề lên C++ server (${ALGO_INFO[currentAlgo].name})...`,'run');
+  try{
+    const result=await solveOnServer(given,currentAlgo);
+    // Hiển thị thời gian C++ NGAY — trước animation
+    stats.time=fmtTime(result.stats.time_us);
+    updateStats();
+    setStatus(`C++ giải xong: ${result.stats.steps.toLocaleString()} bước | ${fmtTime(result.stats.time_us)}. Đang animation...`,'run');
+    animate(result.steps,result.solution,delay);
+  } catch(e){
+    setStatus('Không kết nối được server C++. Hãy chạy: ./build/sudoku_server','err');
+    solving=false;
+    $('btnSolve').disabled=false;
+    $('btnNew').disabled=false;
+    $('btnPause').style.display='none';
+  }
+};
+
+$('btnPause').onclick=togglePause;
+
+$('btnReset').onclick=()=>{
+  if(animTimer){clearTimeout(animTimer);animTimer=null;}
+  solving=false; paused=false;
+  $('btnPause').style.display='none';
+  if(given){board=copyBoard(given);renderGrid(board);}
+  stats={steps:0,back:0,time:'—'}; updateStats();
+  setStatus('Đã reset.');
+  $('btnSolve').disabled=false;
+  $('btnCompare').disabled=!given;
+  $('btnBenchmark').disabled=!given;
+  $('comparePanel').style.display='none';
+};
+
+$('btnCompare').onclick=runCompare;
+$('btnBenchmark').onclick=runBenchmark;
+
+// ─── INIT ─────────────────────────────────────
+setAlgo('bt');
+renderGrid(emptyBoard());
+</script>
+</body>
+</html>
